@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<!-- saved from url=(0148)file:///C:/Users/%E3%81%97%E3%82%85%E3%81%86%E3%81%B8%E3%81%84/Desktop/%E5%AE%8C%E6%88%90%E7%89%88Index%20%E5%85%83%E3%82%B3%E3%83%BC%E3%83%892.html -->
+<html lang="ja"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<link rel="icon" href="file:///C:/Users/%E3%81%97%E3%82%85%E3%81%86%E3%81%B8%E3%81%84/Desktop/genai.png">
+<title>沖ドキDUOアンコール 解析ツール</title>
+<script src="./沖ドキDUOアンコール 解析ツール_files/chart.js.ダウンロード"></script>
+
+<style>
+body {
+  font-family: sans-serif;
+  background: #f7f7f7;
+  padding: 16px;
+}
+
+/* ===== タイトル ===== */
+.title {
+  text-align: center;
+  margin-bottom: 16px;
+}
+.title img {
+  max-width: 100%;
+}
+.subtitle {
+  font-size: 12px;
+  color: #666;
+  letter-spacing: 0.15em;
+}
+
+/* ===== 上部カード ===== */
+.summary {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.card {
+  flex: 1;
+  padding: 12px;
+  border-radius: 10px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+}
+.card .label {
+  font-size: 13px;
+  font-weight: bold;
+}
+.card .value {
+  font-size: 36px;
+  font-weight: bold;
+}
+.card.bb {
+  background: #ffe5e5;
+  color: #b40000;
+}
+.card.rb {
+  background: #e6f0ff;
+  color: #003b99;
+}
+.card.total {
+  background: #f0f0f0;
+}
+
+/* ===== テーブル ===== */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #fff;
+}
+th, td {
+  border: 1px solid #ddd;
+  padding: 6px;
+  font-size: 13px;
+  box-sizing: border-box;
+  text-align: right;
+  width: calc(100% / 6);
+}
+th {
+  background: #f0f0f0;
+  text-align: center;
+}
+
+/* 回数・種別 */
+th:nth-child(1), td:nth-child(1),
+th:nth-child(3), td:nth-child(3) {
+  text-align: center;
+  width: calc((100% / 6) / 3);
+}
+
+/* スタートG */
+th:nth-child(2), td:nth-child(2) {
+  text-align: center;
+  width: calc((100% / 6) * 3 / 5);
+}
+
+/* 差枚・累計差枚 75% */
+th:nth-child(4), td:nth-child(4),
+th:nth-child(5), td:nth-child(5) {
+  width: calc((100% / 6) * 0.75);
+}
+
+/* 天国（薄赤） */
+.tenkoku {
+  background: #ffecec;
+}
+
+/* ドキハナ成功（最優先・黄色） */
+.dokihana {
+  background: #fff3a0 !important;
+  font-weight: bold;
+}
+
+/* ===== グラフ ===== */
+canvas {
+  margin-top: 20px;
+  background: #fff;
+  border-radius: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="title">
+  <img src="./沖ドキDUOアンコール 解析ツール_files/okidoki_title.png">
+  <div class="subtitle">解析ツール</div>
+</div>
+
+<input type="file" id="csvInput" accept=".csv">
+
+<div class="summary">
+  <div class="card bb">
+    <div class="label">BB</div>
+    <div class="value" id="bbCount">0</div>
+  </div>
+  <div class="card rb">
+    <div class="label">RB</div>
+    <div class="value" id="rbCount">0</div>
+  </div>
+  <div class="card total">
+    <div class="label">総回転数</div>
+    <div class="value" id="totalGames">0</div>
+  </div>
+</div>
+
+<table>
+<thead>
+<tr>
+  <th>回数</th>
+  <th>スタートG</th>
+  <th>種別</th>
+  <th>差枚</th>
+  <th>累計差枚</th>
+  <th>備考</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+
+<canvas id="chart" height="120"></canvas>
+
+<script>
+let chart;
+
+document.getElementById("csvInput").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => parseCSV(reader.result);
+  reader.readAsText(file);
+});
+
+function parseCSV(text) {
+  const lines = text.trim().split("\n");
+  const rows = lines.slice(1);
+  const tbody = document.getElementById("tbody");
+  tbody.innerHTML = "";
+
+  let bb = 0, rb = 0;
+  let totalDiff = 0, totalGames = 0;
+
+  const x = [0];
+  const y = [0];
+
+  rows.forEach(line => {
+    const [count,,startG,,typeRaw] = line.split(",");
+    const g = Number(startG);
+    const type = typeRaw.trim();
+
+    let diff = 0;
+    if (type === "BB") {
+      bb++;
+      diff = 204 - (g / 25.3 * 50);
+    } else if (type === "RB") {
+      rb++;
+      diff = 84 - (g / 25.3 * 50);
+    }
+
+    diff = Math.round(diff);
+    totalDiff += diff;
+    totalGames += g;
+
+    const isDokihana = g === 34;
+    const isTenkoku = g <= 32;
+    const remark = isDokihana ? "ドキハナ成功" : "";
+
+    tbody.innerHTML += `
+      <tr class="${isDokihana ? "dokihana" : isTenkoku ? "tenkoku" : ""}">
+        <td>${count}</td>
+        <td>${g}</td>
+        <td>${type}</td>
+        <td>${diff}</td>
+        <td>${totalDiff}</td>
+        <td>${remark}</td>
+      </tr>
+    `;
+
+    x.push(totalGames);
+    y.push(totalDiff);
+  });
+
+  document.getElementById("bbCount").textContent = bb;
+  document.getElementById("rbCount").textContent = rb;
+  document.getElementById("totalGames").textContent = totalGames;
+
+  drawChart(x, y);
+}
+
+function drawChart(x, y) {
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById("chart"), {
+    type: "line",
+    data: {
+      labels: x,
+      datasets: [{
+        label: "累計差枚",
+        data: y,
+        borderWidth: 2,
+        fill: false
+      }]
+    },
+    options: {
+      scales: {
+        x: { title: { display: true, text: "総G数" } },
+        y: { title: { display: true, text: "累計差枚" } }
+      }
+    }
+  });
+}
+</script>
+
+
+
+</body></html>
